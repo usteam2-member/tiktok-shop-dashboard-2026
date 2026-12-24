@@ -23,7 +23,7 @@ export default function ProductTopTable({ startDate, endDate, shopTotal, fxRate 
   useEffect(() => {
     setData(null); setError(null); setProdRows(null);
     fetchGmax(region).then(setData).catch(e => setError(e.message));
-    fetchProductRows(region).then(setProdRows).catch(() => setProdRows([])); // 실패해도 표는 표시 (객단가만 "-")
+    fetchProductRows(region).then(setProdRows).catch(() => setProdRows([])); // 실패해도 표는 표시 (판매량·객단가만 "-")
   }, [region]);
 
   // 객단가 = GMV | by Product 시트의 같은 기간 매출액(KRW) ÷ 주문수 → 환율로 현지 통화 환산
@@ -31,9 +31,13 @@ export default function ProductTopTable({ startDate, endDate, shopTotal, fxRate 
     () => (prodRows ? productOrdersInRange(prodRows, startDate, endDate) : null),
     [prodRows, startDate, endDate]
   );
+  const statOf = (pid: string, sku: string) =>
+    orders ? (pid && orders.byPid[pid]) || (sku ? orders.bySku[sku] : undefined) || undefined : undefined;
+  // 판매량 = 같은 시트의 주문수 (보고 탭의 '판매수량'과 같은 기준)
+  const qtyOf = (pid: string, sku: string): number | undefined => statOf(pid, sku)?.ord || undefined;
   const aovUsd = (pid: string, sku: string): string | undefined => {
-    if (!orders || !fxRate || fxRate <= 0) return undefined;
-    const krw = aovOf((pid && orders.byPid[pid]) || (sku ? orders.bySku[sku] : undefined));
+    if (!fxRate || fxRate <= 0) return undefined;
+    const krw = aovOf(statOf(pid, sku));
     return krw === null ? undefined : region.symbol + (krw / fxRate).toFixed(2);
   };
 
@@ -58,15 +62,16 @@ export default function ProductTopTable({ startDate, endDate, shopTotal, fxRate 
       subtitle={`${startDate} ~ ${endDate} · Gmax 광고 시트 GMV 기준`}
       valueLabel="매출액"
       showCategory
+      qtyLabel="판매량"
       extraLabel="객단가"
-      rows={top.map(r => ({ name: r.baseName, code: r.sku || undefined, category: r.type, roi: r.roi, value: r.gmv, hint: `Ads spend ${won(r.ads)}`, extra: aovUsd(r.pid, r.sku) }))}
+      rows={top.map(r => ({ name: r.baseName, code: r.sku || undefined, category: r.type, roi: r.roi, qty: qtyOf(r.pid, r.sku), value: r.gmv, hint: `Ads spend ${won(r.ads)}`, extra: aovUsd(r.pid, r.sku) }))}
       summaries={[
         ...[5, 10, 20].map(n => ({ label: `Top ${n} 매출 합계`, value: sumTop(n), shareLabel: "샵 전체 매출 대비", share: shareOf(sumTop(n)) })),
       ]}
       emptyText="이 기간에 매출 데이터가 없어요"
       footer={
         <>
-          객단가({region.currency}) = GMV | by Product 시트의 같은 기간 매출액 ÷ 주문수
+          판매량 = GMV | by Product 시트의 같은 기간 주문수 · 객단가({region.currency}) = GMV | by Product 시트의 같은 기간 매출액 ÷ 주문수
           {fxRate ? ` · 환율 ₩${Math.round(fxRate).toLocaleString("ko-KR")}/${region.symbol} (같은 기간 총 매출 KRW ÷ ${region.currency})` : ""}
           {lastDate && endDate > lastDate && (
             <div>Gmax 광고 시트는 {lastDate}까지 모든 제품이 입력돼 있어요. 이후 날짜는 일부 제품만 반영될 수 있어요.</div>
