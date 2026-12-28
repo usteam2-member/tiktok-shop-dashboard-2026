@@ -165,7 +165,7 @@ export function parseProductMonthly(rows: string[][]): ProductMonthly {
   for (let c = 0; c < label.length; c++) {
     if (!label[c].includes("매출액(KRW)")) continue;
     const pid = /^\d{15,}$/.test(clean(pidRow[c])) ? clean(pidRow[c]) : "";
-    const sku = [0, 1, 2].map(k => clean(skuRow[c + k])).find(v => /^(SB\d+_[A-Z]+|BD\d+(_[A-Z]+)?)$/.test(v)) || "";
+    const sku = [0, 1, 2].map(k => clean(skuRow[c + k])).find(v => /^(SB|BD)\d+(_[A-Z]+)?$/.test(v)) || "";
     const name = (clean(nameRow[c]).split("\n")[0] || sku || `열 ${c + 1}`).replace(/\s+/g, " ").trim();
     if (!pid && !sku) continue;
     cols.push(c);

@@ -113,6 +113,7 @@ export const NAME_ALIAS: Record<string, string | string[]> = {
   "PDRN 앰플 or 크림": ["SB1194_US", "SB0488_US"],
   "코직 앰플 or 크림": ["SB1199_US", "SB1321_US"],
   "인비저블 썬 (우선 달러 단순 파운드 환산)": "SB1389_UK",
+  "괄사": "SB1863",                                  // 영국 괄사크림
   // 26년 매출 목표 시트
   "실펩토너 x 2": "BD0099",                          // 실펩 EGF 토너 (300ml) 2개
   "실펩토너 x 3": "BD0100",                          // 실펩 EGF 토너 (300ml) 3개
