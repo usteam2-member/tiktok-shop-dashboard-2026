@@ -128,7 +128,7 @@ export default function DashboardPage() {
     return !isDefault;
   }, [data, startDate, endDate, activeQuick]);
 
-  // 📊 매출 Top 20은 ProductTopTable이 Gmax 광고 시트에서 같은 기간으로 집계
+  // 📊 매출 Top 20은 ProductTopTable이 같은 기간으로 집계 (기준: region.topBasis)
   const shopTotal = useMemo(() => kpiData.reduce((a, r) => a + r.krw, 0), [kpiData]);
   // 객단가 현지 통화 환산용 환율 = 같은 기간 총 매출(KRW) ÷ 총 매출(USD · 영국은 GBP)
   const fxRate = useMemo(() => {

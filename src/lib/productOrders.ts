@@ -9,7 +9,9 @@ const SKU_RE = /^(SB\d+_[A-Z]+|BD\d+(_[A-Z]+)?)$/;
 const PID_RE = /^\d{15,}$/;
 
 export interface OrderStat { rev: number; ord: number; }
+export interface ProductSales extends OrderStat { pid: string; sku: string; name: string; }
 export interface ProductOrders {
+  list: ProductSales[];             // 시트의 제품(리스팅)별 합계 — 같은 SKU ID가 두 열에 중복 입력된 제품은 한 번만
   byPid: Record<string, OrderStat>;
   bySku: Record<string, OrderStat>; // 같은 SKU의 리스팅을 모두 합친 값 (PID가 없을 때 사용)
 }
@@ -28,7 +30,7 @@ function toIso(raw: string | undefined): string | null {
 
 // start~end("YYYY-MM-DD") 기간 합계
 export function productOrdersInRange(rows: string[][], start: string, end: string): ProductOrders {
-  const out: ProductOrders = { byPid: {}, bySku: {} };
+  const out: ProductOrders = { list: [], byPid: {}, bySku: {} };
   if (!rows || rows.length < 5) return out;
 
   let labelIdx = -1, best = 0;
@@ -47,7 +49,11 @@ export function productOrdersInRange(rows: string[][], start: string, end: strin
   }
   const pidRow = rows.slice(0, labelIdx).find(r => r.some(v => PID_RE.test(clean(v)))) || [];
 
-  const blocks: { rev: number; ord: number; pid: string; sku: string }[] = [];
+  const nameRow = rows[labelIdx - 1] || [];
+  const pidRowIdx = rows.indexOf(pidRow);
+  const skuIdRow = pidRowIdx >= 0 && pidRowIdx + 1 < labelIdx ? rows[pidRowIdx + 1] : []; // PID 바로 아래 행 = SKU ID
+
+  const blocks: { rev: number; ord: number; pid: string; sku: string; skuId: string; name: string; sales: ProductSales }[] = [];
   for (let c = 0; c < label.length; c++) {
     if (!label[c].includes("매출액(KRW)")) continue;
     const ord = [c + 1, c + 2].find(k => clean(label[k]).includes("주문수"));
@@ -55,7 +61,11 @@ export function productOrdersInRange(rows: string[][], start: string, end: strin
     const pid = [0, 1, 2].map(k => clean(pidRow[c + k])).find(v => PID_RE.test(v)) || "";
     const sku = [0, 1, 2].map(k => clean(skuRow[c + k])).find(v => SKU_RE.test(v)) || "";
     if (!pid && !sku) continue;
-    blocks.push({ rev: c, ord, pid, sku });
+    const skuId = [0, 1, 2].map(k => clean(skuIdRow[c + k])).find(v => PID_RE.test(v)) || "";
+    // 표시용 코드는 지역 표시(_UK)가 빠진 SB1863 같은 값도 허용
+    const code = sku || [0, 1, 2].map(k => clean(skuRow[c + k])).find(v => /^(SB|BD)\d+/.test(v)) || "";
+    const name = (clean(nameRow[c]).split("\n")[0] || code || pid).replace(/\s+/g, " ").trim();
+    blocks.push({ rev: c, ord, pid, sku, skuId, name, sales: { pid, sku: code, name, rev: 0, ord: 0 } });
   }
 
   const seen = new Set<string>();
@@ -68,6 +78,7 @@ export function productOrdersInRange(rows: string[][], start: string, end: strin
     for (const b of blocks) {
       const rev = num(r[b.rev]), ord = num(r[b.ord]);
       if (!rev && !ord) continue;
+      b.sales.rev += rev; b.sales.ord += ord;
       if (b.pid) {
         const s = (out.byPid[b.pid] ||= { rev: 0, ord: 0 });
         s.rev += rev; s.ord += ord;
@@ -77,6 +88,13 @@ export function productOrdersInRange(rows: string[][], start: string, end: strin
         s.rev += rev; s.ord += ord;
       }
     }
+  }
+  const dup = new Set<string>();
+  for (const b of blocks) {
+    const k = b.skuId ? `${b.skuId}|${b.sales.rev}|${b.sales.ord}` : "";
+    if (k && dup.has(k)) continue;
+    if (k) dup.add(k);
+    out.list.push(b.sales);
   }
   return out;
 }

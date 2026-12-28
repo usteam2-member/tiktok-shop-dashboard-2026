@@ -27,6 +27,7 @@ export interface Region {
   symbol: string;
   minDate?: string;    // 이 날짜("YYYYMMDD") 이전 일별 행은 무시 (영국 파일 위쪽에 미국 25년 데이터가 남아 있음)
   hasKpi: boolean;     // KPI 트랙킹 시트 연결 여부
+  topBasis?: "product" | "gmax"; // 첫 화면 매출액 Top 20 순위 기준: GMV | by Product(전체 판매) 또는 Gmax 광고 시트 GMV(기본)
   aovForecast?: Record<string, number>; // 보고 > 주요지표 객단가(KRW) 마감예상 직접 입력값 { "YYYY-MM": 원 } — 진행 중인 달에만 적용, 달이 끝나면 시트 실적 사용
   liveFrom?: string;   // 샵 라이브 커머스 매출(GMV | Daily '1. Live' 열) 집계 시작 월 "YYYY-MM" — 없으면 보고 탭에 채널별 매출 행 숨김
 }
@@ -53,6 +54,7 @@ export const REGIONS: Region[] = [
       { year: 2027, sheetId: "1-kdn8u3I4NMbgdWJm3YbuGH8bi5j3XjuFzfwiMPfZVk", gid: "977721755", opts: { stopAtBlank: true } },
     ],
     currency: "GBP", symbol: "£", minDate: "20260101", hasKpi: false,
+    topBasis: "product", // 26.12.28 요청: 광고 시트에 열이 없는 제품도 순위에 나오도록
   },
 ];
 
