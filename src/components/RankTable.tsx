@@ -2,7 +2,7 @@
 import React from "react";
 
 // 순위 표 공통 UI (매출 Top 10, Gmax Ads spend Top 20)
-// 열: 순위 | 제품명(왼쪽) | ROI | (판매량) | 금액(오른쪽) | 막대
+// 열: 순위 | 제품명(왼쪽) | ROI | (판매량) | (매출 비중) | 금액(오른쪽) | 막대
 // 막대는 한 가지 색이거나, 여러 조각(예: boosting + 그 외 광고비)을 쌓아서 표시
 
 export interface RankRow {
@@ -11,6 +11,7 @@ export interface RankRow {
   code?: string;                                     // 제품명 옆에 작게 표시할 제품코드 (예: SB0941_US)
   roi: number | null;
   qty?: number;                                      // 금액 왼쪽 수량 열 값 (예: 판매량)
+  share?: number | null;                             // 수량 열 오른쪽 비중 열 값 (0~100, 예: 샵 전체 매출 대비 %)
   value: number;                                     // 금액 열 + 막대 길이
   segments?: { value: number; color: string }[];     // 막대를 나눠 칠할 때 (합 = value)
   hint?: string;                                     // 행에 마우스를 올리면 보이는 설명
@@ -37,6 +38,8 @@ interface Props {
   emptyText?: string;
   showCategory?: boolean;          // 제품명 다음에 '구분' 열 표시
   qtyLabel?: string;               // 금액 왼쪽 수량 열 제목 (있을 때만 열 표시)
+  shareLabel?: string;             // 수량 열 오른쪽 비중 열 제목 (있을 때만 열 표시)
+  shareHint?: string;              // 비중 열 제목에 마우스를 올리면 보이는 설명
   extraLabel?: string;             // 맨 오른쪽 추가 열 제목 (있을 때만 열 표시)
 }
 
@@ -86,11 +89,12 @@ function SummaryBox({ s }: { s: RankSummary }) {
   );
 }
 
-export default function RankTable({ title, subtitle, rows, valueLabel, barColor = ACCENT, legend, summary, summaries, footer, emptyText, showCategory, qtyLabel, extraLabel }: Props) {
+export default function RankTable({ title, subtitle, rows, valueLabel, barColor = ACCENT, legend, summary, summaries, footer, emptyText, showCategory, qtyLabel, shareLabel, shareHint, extraLabel }: Props) {
   const max = Math.max(1, ...rows.map(r => r.value));
   const cols = [
     showCategory ? "28px minmax(220px, 340px) 56px 64px" : "28px minmax(180px, 320px) 64px",
     qtyLabel ? "72px" : "",
+    shareLabel ? "64px" : "",
     "140px minmax(120px, 1fr)",
     extraLabel ? "80px" : "",
   ].filter(Boolean).join(" ");
@@ -125,13 +129,14 @@ export default function RankTable({ title, subtitle, rows, valueLabel, barColor 
         <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>{emptyText || "데이터가 없어요"}</div>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <div style={{ minWidth: (extraLabel ? 660 : 560) + (qtyLabel ? 84 : 0) }}>
+          <div style={{ minWidth: (extraLabel ? 660 : 560) + (qtyLabel ? 84 : 0) + (shareLabel ? 76 : 0) }}>
             <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, padding: "0 4px 8px", borderBottom: "1px solid var(--border)", fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>
               <div>#</div>
               <div>제품명</div>
               {showCategory && <div style={{ textAlign: "center" }}>구분</div>}
               <div style={{ textAlign: "right" }}>ROI</div>
               {qtyLabel && <div style={{ textAlign: "right" }}>{qtyLabel}</div>}
+              {shareLabel && <div style={{ textAlign: "right" }} title={shareHint}>{shareLabel}</div>}
               <div style={{ textAlign: "right" }}>{valueLabel}</div>
               <div />
               {extraLabel && <div style={{ textAlign: "right" }}>{extraLabel}</div>}
@@ -166,6 +171,11 @@ export default function RankTable({ title, subtitle, rows, valueLabel, barColor 
                   {qtyLabel && (
                     <div style={{ fontSize: 13, fontWeight: 600, textAlign: "right", fontVariantNumeric: "tabular-nums", color: r.qty === undefined ? "#94a3b8" : "#334155" }}>
                       {r.qty === undefined ? "-" : Math.round(r.qty).toLocaleString("ko-KR")}
+                    </div>
+                  )}
+                  {shareLabel && (
+                    <div style={{ fontSize: 13, fontWeight: 600, textAlign: "right", fontVariantNumeric: "tabular-nums", color: r.share === undefined || r.share === null ? "#94a3b8" : "#334155" }}>
+                      {r.share === undefined || r.share === null ? "-" : `${r.share.toFixed(1)}%`}
                     </div>
                   )}
                   <div style={{ fontSize: 13, fontWeight: 700, textAlign: "right", fontVariantNumeric: "tabular-nums", color: "var(--text)" }}>{won(r.value)}</div>

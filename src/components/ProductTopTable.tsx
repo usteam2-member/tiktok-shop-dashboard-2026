@@ -63,15 +63,17 @@ export default function ProductTopTable({ startDate, endDate, shopTotal, fxRate 
       valueLabel="매출액"
       showCategory
       qtyLabel="판매량"
+      shareLabel="매출 비중"
+      shareHint="매출액 ÷ 같은 기간 샵 전체 매출"
       extraLabel="객단가"
-      rows={top.map(r => ({ name: r.baseName, code: r.sku || undefined, category: r.type, roi: r.roi, qty: qtyOf(r.pid, r.sku), value: r.gmv, hint: `Ads spend ${won(r.ads)}`, extra: aovUsd(r.pid, r.sku) }))}
+      rows={top.map(r => ({ name: r.baseName, code: r.sku || undefined, category: r.type, roi: r.roi, qty: qtyOf(r.pid, r.sku), share: shareOf(r.gmv), value: r.gmv, hint: `Ads spend ${won(r.ads)}`, extra: aovUsd(r.pid, r.sku) }))}
       summaries={[
         ...[5, 10, 20].map(n => ({ label: `Top ${n} 매출 합계`, value: sumTop(n), shareLabel: "샵 전체 매출 대비", share: shareOf(sumTop(n)) })),
       ]}
       emptyText="이 기간에 매출 데이터가 없어요"
       footer={
         <>
-          판매량 = GMV | by Product 시트의 같은 기간 주문수 · 객단가({region.currency}) = GMV | by Product 시트의 같은 기간 매출액 ÷ 주문수
+          판매량 = GMV | by Product 시트의 같은 기간 주문수 · 매출 비중 = 매출액 ÷ 같은 기간 샵 전체 매출(GMV | Daily 총 매출) · 객단가({region.currency}) = GMV | by Product 시트의 같은 기간 매출액 ÷ 주문수
           {fxRate ? ` · 환율 ₩${Math.round(fxRate).toLocaleString("ko-KR")}/${region.symbol} (같은 기간 총 매출 KRW ÷ ${region.currency})` : ""}
           {lastDate && endDate > lastDate && (
             <div>Gmax 광고 시트는 {lastDate}까지 모든 제품이 입력돼 있어요. 이후 날짜는 일부 제품만 반영될 수 있어요.</div>
