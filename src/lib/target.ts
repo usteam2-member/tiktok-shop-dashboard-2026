@@ -1,4 +1,4 @@
-// 매출 목표 시트 (미국 파일, gid 275604972 "매출 목표")
+// 매출 목표 시트 (26년 = 각 지역 Daily 파일의 "매출 목표", 27년 = "[Daily 매출] 2027" 파일의 "매출목표" — region.ts targets)
 //  헤더 행: 10월 담당자 | 분류 | 참고 코드(SKU) | 품목명 | 1월 매출 | 1월 판매량 | … | 10월 매출 | … | 10월 판매량 …
 //  품목 행마다 월별 목표 매출. 아래쪽의 다른 표(원가 구조 등)는 빈 줄 여러 개 뒤에 있어서 제외
 
@@ -21,12 +21,18 @@ export interface TargetRow {
 export function parseTargets(rows: string[][], opts: { lastRow?: number; stopAtBlank?: boolean } = {}): { rows: TargetRow[]; months: number[] } {
   const lastRow = opts.lastRow ?? LAST_ROW;
   const norm = (v: string | undefined) => (v || "").replace(/\s+/g, "");
-  const isName = (c: string) => ["품목명", "제품"].includes(norm(c));
+  const isName = (c: string) => ["품목명", "제품", "품목"].includes(norm(c));
   const h = rows.findIndex(r => r.some(isName) && r.some(c => /^\d{1,2}월매출$/.test(norm(c))));
   if (h < 0) return { rows: [], months: [] };
   const header = rows[h];
   const cName = header.findIndex(isName);
-  const cSku = header.findIndex(c => ["참고코드", "코드"].includes(norm(c)));
+  let cSku = header.findIndex(c => ["참고코드", "코드"].includes(norm(c)));
+  // 영국 27년 시트는 코드 열 제목이 비어 있음 → 품목명 왼쪽에서 SKU가 들어 있는 열을 찾음
+  if (cSku < 0) {
+    for (let c = cName - 1; c >= 0 && cSku < 0; c--) {
+      if (rows.slice(h + 1, h + 30).some(r => /^(SB|BD)\d+/.test((r[c] || "").trim()))) cSku = c;
+    }
+  }
   const cOwner = header.findIndex(c => norm(c).includes("담당자"));
   const monthCols: { month: number; col: number }[] = [];
   header.forEach((c, i) => {
@@ -38,6 +44,15 @@ export function parseTargets(rows: string[][], opts: { lastRow?: number; stopAtB
     const m = norm(c).match(/^(\d{1,2})월판매량$/);
     if (m) qtyCols.push({ month: parseInt(m[1]), col: i });
   });
+
+  // '6월 매출'이 없고 '6월 매출 예상'만 있는 시트(미국 27년)는 그 열을 사용
+  header.forEach((c, i) => {
+    const m = norm(c).match(/^(\d{1,2})월(매출|판매량)예상$/);
+    if (!m) return;
+    const list = m[2] === "매출" ? monthCols : qtyCols;
+    if (!list.some(x => x.month === parseInt(m[1]))) list.push({ month: parseInt(m[1]), col: i });
+  });
+  monthCols.sort((a, b) => a.month - b.month);
 
   const num = (v: string | undefined) => {
     const t = (v || "").replace(/[,\s₩$]/g, "");
@@ -87,7 +102,17 @@ export function fetchTargets(sheetId: string = SHEET_ID, gid: string = GID_TARGE
 //  2) 없으면 아래 별칭표 → 3) 이름이 같으면(공백·"헤어_" 무시) 연결
 //  목표 시트에 참고 코드를 채우면 별칭표 없이도 정확히 연결돼요
 // ─────────────────────────────────────────────────────────────
-export const NAME_ALIAS: Record<string, string> = {
+export const NAME_ALIAS: Record<string, string | string[]> = {
+  // 27년 매출목표 시트
+  "아이크림": "SB0927_US",
+  "딥콜 3종_실펩앰플 + 딥콜세럼 + 딥콜크림": "BD0029",
+  "부스터샷": "SB1730_US",                           // 딥콜라겐 부스터 샷
+  "코직 아이세럼 + TXA 패치": "BD0104",                // TXA아이패치 + 코직 주사기
+  "주사기 3종 (하드 + 버추얼)": ["BD0059", "SB1304_US"], // 버추얼 번들 + 하드번들 합산
+  "PDRN 앰플 or 크림": ["SB1194_US", "SB0488_US"],
+  "코직 앰플 or 크림": ["SB1199_US", "SB1321_US"],
+  "인비저블 썬 (우선 달러 단순 파운드 환산)": "SB1389_UK",
+  // 26년 매출 목표 시트
   "실펩토너 x 2": "BD0099",                          // 실펩 EGF 토너 (300ml) 2개
   "실펩토너 x 3": "BD0100",                          // 실펩 EGF 토너 (300ml) 3개
   "실펩토너 2종_실펩토너, 딥콜세럼": "BD0096",          // 실펩토너 + 딥콜세럼
@@ -107,12 +132,17 @@ export function matchProduct(t: TargetRow, products: ProductInfo[]): { indices: 
     const alt = sku.replace(/_US$/, "_UK");
     return products.map((p, i) => (p.sku === sku || p.sku === alt ? i : -1)).filter(i => i >= 0);
   };
+  const alias = NAME_ALIAS[t.name];
+  // 여러 제품을 한 줄로 묶은 목표는 해당 제품을 모두 합산
+  if (Array.isArray(alias)) {
+    const ix = alias.flatMap(bySku);
+    if (ix.length) return { indices: ix, via: t.sku ? "sku" : "alias" };
+  }
   if (t.sku) {
     const ix = bySku(t.sku);
     if (ix.length) return { indices: ix, via: "sku" };
   }
-  const alias = NAME_ALIAS[t.name];
-  if (alias) {
+  if (typeof alias === "string") {
     const ix = bySku(alias);
     if (ix.length) return { indices: ix, via: "alias" };
   }

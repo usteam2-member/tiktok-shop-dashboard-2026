@@ -296,11 +296,15 @@ function MonthlyMeeting({ regions }: { regions: RegionData[] }) {
 //  목표 = 매출 목표 시트, 전월 = GMV | by Product 시트의 '마감 예상' 행
 // ─────────────────────────────────────────────────────────────
 function TargetCompare({ region, products }: { region: ReportRegion; products: ProductMonthly | null }) {
-  const [targets, setTargets] = useState<{ rows: TargetRow[]; months: number[] } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [month, setMonth] = useState(0);
+  // 연도별 목표 시트 (26년 · 27년 파일이 따로 있음). 한 시트를 못 불러와도 다른 연도는 볼 수 있게 각각 처리
+  const [sources, setSources] = useState<{ year: number; rows: TargetRow[]; months: number[]; err: string | null }[] | null>(null);
+  const [selKey, setSelKey] = useState("");
   useEffect(() => {
-    if (region.targetGid) fetchTargets(region.sheetId, region.targetGid, region.targetOpts).then(setTargets).catch(e => setErr(e.message));
+    Promise.all(region.targets.map(s =>
+      fetchTargets(s.sheetId, s.gid, s.opts)
+        .then(t => ({ year: s.year, ...t, err: null }))
+        .catch(e => ({ year: s.year, rows: [] as TargetRow[], months: [] as number[], err: e.message as string })),
+    )).then(setSources);
   }, [region]);
 
   const title = (
@@ -309,21 +313,40 @@ function TargetCompare({ region, products }: { region: ReportRegion; products: P
     </div>
   );
   const wrap = (body: React.ReactNode) => <div style={{ marginBottom: 44 }}>{title}{body}</div>;
-  if (!region.targetGid) return wrap(<div style={{ padding: 16, background: "#f8fafc", border: "1px dashed #cbd5e1", color: "#64748b", borderRadius: 8, fontSize: 13 }}>{region.label} 매출 목표 시트가 아직 연결되지 않았어요</div>);
-  if (err) return wrap(<div style={{ padding: 16, background: "#fee2e2", color: "#991b1b", borderRadius: 8 }}>⚠️ {err}</div>);
-  if (!targets || !products) return wrap(<div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>불러오는 중...</div>);
+  if (!sources || !products) return wrap(<div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>불러오는 중...</div>);
 
   const today = usToday();
-  const available = targets.months.filter(m => targets.rows.some(r => (r.byMonth[m] || 0) > 0));
-  // 기본 = 다음 달 (없으면 목표가 있는 마지막 달)
-  const nextM = today.month === 12 ? 1 : today.month + 1;
-  const tm = month || (available.includes(nextM) ? nextM : available[available.length - 1]);
-  const pm = tm === 1 ? 12 : tm - 1;
-  const year = tm === 1 && today.month === 12 ? today.year + 1 : today.year;
-  const prevKey = `${pm === 12 && tm === 1 ? year - 1 : year}-${String(pm).padStart(2, "0")}`;
+  const keyOf = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
+  // 기본 = 다음 달. 그 해 시트를 못 불러오면 이유를 보여 주고, 목표가 없으면 목표가 있는 마지막 달
+  const nextKey = today.month === 12 ? keyOf(today.year + 1, 1) : keyOf(today.year, today.month + 1);
+  const failed = (key: string) => sources.find(s => s.err && key.startsWith(`${s.year}-`));
+  const available = sources.flatMap(s => s.months.filter(m => s.rows.some(r => (r.byMonth[m] || 0) > 0)).map(m => keyOf(s.year, m)));
+  if (failed(nextKey)) available.push(nextKey);
+  available.sort();
+  if (!available.length) return wrap(<div style={{ padding: 16, background: "#fee2e2", color: "#991b1b", borderRadius: 8 }}>⚠️ {sources.find(s => s.err)?.err || "매출 목표가 없어요"}</div>);
+  const tKey = selKey || (available.includes(nextKey) ? nextKey : available[available.length - 1]);
+  const [year, tm] = tKey.split("-").map(Number);
+  const targets = sources.find(s => s.year === year)!;
+  const prevKey = prevKeyOf(tKey);
+  const [prevYear, pm] = prevKey.split("-").map(Number);
+  const hasPrev = !!products.revenue[prevKey]; // 아직 실적이 없는 달이면 비교 값은 '-'
   const prevVals = products.revenue[prevKey] || [];
   const prevQtyVals = products.orders[prevKey] || [];
-  const prevOngoing = isOngoing({ year: pm === 12 && tm === 1 ? year - 1 : year, month: pm });
+  const prevOngoing = isOngoing({ year: prevYear, month: pm });
+  const picker = (
+    <select value={tKey} onChange={e => setSelKey(e.target.value)} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }}>
+      {available.map(k => <option key={k} value={k}>{`${k.slice(0, 4)}년 ${Number(k.slice(5))}월`}</option>)}
+    </select>
+  );
+  const fail = failed(tKey);
+  if (fail) return wrap(
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: "#475569" }}>목표 월</span>{picker}
+      </div>
+      <div style={{ padding: 16, background: "#fee2e2", color: "#991b1b", borderRadius: 8, fontSize: 13 }}>⚠️ {fail.year}년 {fail.err}</div>
+    </div>,
+  );
 
   const top = targets.rows
     .filter(r => (r.byMonth[tm] || 0) > 0)
@@ -331,8 +354,8 @@ function TargetCompare({ region, products }: { region: ReportRegion; products: P
     .slice(0, 10)
     .map(r => {
       const m = matchProduct(r, products.products);
-      const prev = m.indices.length ? m.indices.reduce((a, i) => a + (prevVals[i] || 0), 0) : null;
-      const prevQty = m.indices.length ? m.indices.reduce((a, i) => a + (prevQtyVals[i] || 0), 0) : null;
+      const prev = hasPrev && m.indices.length ? m.indices.reduce((a, i) => a + (prevVals[i] || 0), 0) : null;
+      const prevQty = hasPrev && m.indices.length ? m.indices.reduce((a, i) => a + (prevQtyVals[i] || 0), 0) : null;
       const sku = r.sku || (m.indices.length ? products.products[m.indices[0]].sku : "");
       return { ...r, sku, target: r.byMonth[tm], prev, targetQty: r.qtyByMonth[tm] || 0, prevQty, via: m.via };
     });
@@ -353,9 +376,7 @@ function TargetCompare({ region, products }: { region: ReportRegion; products: P
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "#475569" }}>목표 월</span>
-        <select value={tm} onChange={e => setMonth(Number(e.target.value))} style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #d1d5db", fontSize: 13 }}>
-          {available.map(m => <option key={m} value={m}>{m}월</option>)}
-        </select>
+        {picker}
         <span style={{ fontSize: 12, color: "#94a3b8" }}>{tm}월 목표 매출 Top 10 × {prevLabel} 매출</span>
       </div>
 
@@ -435,7 +456,7 @@ function TargetCompare({ region, products }: { region: ReportRegion; products: P
         </div>
       </div>
       <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>
-        출처: 목표 = 매출 목표 시트 &apos;{tm}월 매출&apos;·&apos;{tm}월 판매량&apos; 열 · {pm}월 = GMV | by Product 시트 (끝난 달 = 월 누적 행, 진행 중인 달 = &apos;마감 예상&apos; 행) · 참고 코드(SKU)로 연결하고, 코드가 없는 품목은 이름으로 연결(&apos;이름 연결&apos; 표시)
+        출처: 목표 = {year}년 매출 목표 시트 &apos;{tm}월 매출&apos;·&apos;{tm}월 판매량&apos; 열 · {pm}월 = GMV | by Product 시트 (끝난 달 = 월 누적 행, 진행 중인 달 = &apos;마감 예상&apos; 행) · 참고 코드(SKU)로 연결하고, 코드가 없는 품목은 이름으로 연결(&apos;이름 연결&apos; 표시)
       </div>
     </div>
   );
