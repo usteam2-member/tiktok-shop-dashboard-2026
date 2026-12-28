@@ -87,6 +87,7 @@ export function fetchTargets(sheetId: string = SHEET_ID, gid: string = GID_TARGE
     const url = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
     cache[k] = fetch(url, { cache: "no-store" })
       .then(res => res.ok ? res.text() : "")
+      .catch(() => "") // 비공개 시트는 로그인 페이지로 넘어가며 브라우저가 막음(Failed to fetch) → 아래 공유 안내로 표시
       .then(t => {
         if (!t || /^\s*<(!doctype|html)/i.test(t)) throw new Error("매출 목표 시트를 불러오지 못했어요 (시트가 '링크가 있는 모든 사용자 보기'로 공유돼 있는지 확인해 주세요)");
         return parseTargets(parseCSVFull(t), opts);
