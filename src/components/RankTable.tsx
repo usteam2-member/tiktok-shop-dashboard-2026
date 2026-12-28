@@ -2,7 +2,7 @@
 import React from "react";
 
 // 순위 표 공통 UI (매출 Top 10, Gmax Ads spend Top 20)
-// 열: 순위 | 제품명(왼쪽) | ROI | (판매량) | (매출 비중) | 금액(오른쪽) | 막대
+// 열: 순위 | 제품명(왼쪽) | ROI | (판매량) | (매출액 비중) | 금액(오른쪽) | 막대
 // 막대는 한 가지 색이거나, 여러 조각(예: boosting + 그 외 광고비)을 쌓아서 표시
 
 export interface RankRow {
@@ -94,7 +94,7 @@ export default function RankTable({ title, subtitle, rows, valueLabel, barColor 
   const cols = [
     showCategory ? "28px minmax(220px, 340px) 56px 64px" : "28px minmax(180px, 320px) 64px",
     qtyLabel ? "72px" : "",
-    shareLabel ? "64px" : "",
+    shareLabel ? "72px" : "",
     "140px minmax(120px, 1fr)",
     extraLabel ? "80px" : "",
   ].filter(Boolean).join(" ");
@@ -129,7 +129,7 @@ export default function RankTable({ title, subtitle, rows, valueLabel, barColor 
         <div style={{ padding: 40, textAlign: "center", color: "#94a3b8" }}>{emptyText || "데이터가 없어요"}</div>
       ) : (
         <div style={{ overflowX: "auto" }}>
-          <div style={{ minWidth: (extraLabel ? 660 : 560) + (qtyLabel ? 84 : 0) + (shareLabel ? 76 : 0) }}>
+          <div style={{ minWidth: (extraLabel ? 660 : 560) + (qtyLabel ? 84 : 0) + (shareLabel ? 84 : 0) }}>
             <div style={{ display: "grid", gridTemplateColumns: cols, gap: 12, padding: "0 4px 8px", borderBottom: "1px solid var(--border)", fontSize: 11, fontWeight: 600, color: "var(--muted)" }}>
               <div>#</div>
               <div>제품명</div>
