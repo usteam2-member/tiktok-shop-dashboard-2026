@@ -58,7 +58,7 @@ const fmtQty = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}개`;
 const C_PREV = "#8bb8e8";
 const C_CUR = "#1e4d8c";
 
-const GRID = "36px minmax(180px, 1.3fr) 76px 32px minmax(160px, 2fr) 90px 100px 100px 70px";
+const GRID = "36px minmax(160px, 1.3fr) 76px 32px minmax(90px, 2fr) 90px 100px 100px 70px 84px";
 const typeOf = (sku: string) => (sku.startsWith("BD") ? "번들" : sku.startsWith("SB") ? "단품" : "");
 
 // 제품별 매출: 선택 월 Top 10 × 전월 비교
@@ -76,6 +76,11 @@ function ProductCompare({ data, gmax, cur, prev, label }: { data: ProductMonthly
   const roiCur = roiByPid(gmax, cur);
   const roiPrev = roiByPid(gmax, prev);
   const roiText = (v: number | undefined) => (v === undefined ? "-" : v.toFixed(2));
+  // ROI 증감 = 선택 월 − 전월 (증감율이 아닌 포인트 차이). 화면에 보이는 소수 둘째 자리 값끼리 뺌
+  const roiDiff = (pid: string): number | null => {
+    const a = roiPrev[pid], b = roiCur[pid];
+    return a === undefined || b === undefined ? null : Math.round(b * 100) / 100 - Math.round(a * 100) / 100;
+  };
   if (!data) return <div style={{ padding: 30, textAlign: "center", color: "#94a3b8" }}>제품별 매출 불러오는 중...</div>;
   const curVals = data.revenue[cur.key];
   const prevVals = prev ? data.revenue[prev.key] : undefined;
@@ -116,8 +121,10 @@ function ProductCompare({ data, gmax, cur, prev, label }: { data: ProductMonthly
           <div style={{ textAlign: "right" }}>매출액</div>
           <div style={{ textAlign: "right" }}>매출액 증감</div>
           <div style={{ textAlign: "right" }}>ROI</div>
+          <div style={{ textAlign: "right" }} title="선택 월 ROI − 전월 ROI (포인트)">ROI 증감</div>
         </div>
         {top.map((r, i) => {
+          const dRoi = roiDiff(r.pid);
           const pct = r.prev > 0 ? ((r.cur - r.prev) / r.prev) * 100 : null;
           return (
             <div key={r.pid || r.sku + i} style={{ display: "grid", gridTemplateColumns: GRID, alignItems: "center", gap: 12, padding: "14px 0", borderBottom: i < top.length - 1 ? "1px solid #e7e5e4" : "none" }}>
@@ -159,11 +166,15 @@ function ProductCompare({ data, gmax, cur, prev, label }: { data: ProductMonthly
                 {prev && <div style={{ color: "#78716c" }}>{roiText(roiPrev[r.pid])}</div>}
                 <div style={{ color: "#1c1917", fontWeight: 700 }}>{roiText(roiCur[r.pid])}</div>
               </div>
+              {/* ROI 증감: 전월 대비 포인트 차이 (예: +0.60p) */}
+              <div style={{ textAlign: "right", fontSize: 15, fontWeight: 700, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: dRoi === null || Math.abs(dRoi) < 0.005 ? "#a8a29e" : dRoi > 0 ? UP : DOWN }}>
+                {dRoi === null ? "-" : Math.abs(dRoi) < 0.005 ? "0.00p" : `${dRoi > 0 ? "+" : "-"}${Math.abs(dRoi).toFixed(2)}p`}
+              </div>
             </div>
           );
         })}
       </div>
-      <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>출처: GMV | by Product 시트 (끝난 달 = 월 누적 행, 진행 중인 달 = &apos;마감 예상&apos; 행) (판매수량 = 주문수) · {cur.month}월 매출 Top 10 기준</div>
+      <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>출처: GMV | by Product 시트 (끝난 달 = 월 누적 행, 진행 중인 달 = &apos;마감 예상&apos; 행) (판매수량 = 주문수) · {cur.month}월 매출 Top 10 기준 · ROI 증감 = {cur.month}월 ROI − 전월 ROI (포인트, p)</div>
     </div>
   );
 }
