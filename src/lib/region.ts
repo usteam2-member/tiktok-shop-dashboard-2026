@@ -20,6 +20,7 @@ export interface Region {
   symbol: string;
   minDate?: string;    // 이 날짜("YYYYMMDD") 이전 일별 행은 무시 (영국 파일 위쪽에 미국 25년 데이터가 남아 있음)
   hasKpi: boolean;     // KPI 트랙킹 시트 연결 여부
+  aovForecast?: Record<string, number>; // 보고 > 주요지표 객단가(KRW) 마감예상 직접 입력값 { "YYYY-MM": 원 } — 진행 중인 달에만 적용, 달이 끝나면 시트 실적 사용
   liveFrom?: string;   // 샵 라이브 커머스 매출(GMV | Daily '1. Live' 열) 집계 시작 월 "YYYY-MM" — 없으면 보고 탭에 채널별 매출 행 숨김
 }
 
@@ -30,6 +31,7 @@ export const REGIONS: Region[] = [
     dailyGid: "1032420248", productGid: "1578364048", sojaeGid: "367495503", gmaxGid: "799909766",
     targetGid: "275604972",
     currency: "USD", symbol: "$", hasKpi: true,
+    aovForecast: { "2026-12": 40652 }, // 26.12.28 요청으로 직접 입력 (시트 계산값 37,848)
     liveFrom: "2026-11", // 라이브는 26년 11월부터 시작 (10월 이전 X열 값은 쓰지 않음)
   },
   {

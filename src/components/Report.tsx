@@ -249,7 +249,7 @@ function RegionSection({ d, monthKey }: { d: RegionData; monthKey: string }) {
         </table>
       </div>
       <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>
-        출처: {d.region.label} 시트 GMV | Daily (끝난 달 = 월 누적 행, 진행 중인 달 = &apos;마감 예상&apos; 행) · ROAS total = 총 매출 ÷ {d.region.liveFrom ? "Total ads spend (라이브 광고비 포함)" : "(GMV ads + Creative Boost)"}{d.region.liveFrom && " · 샵 라이브 커머스 = Sales by channel '1. Shop live' 열 (26년 11월부터) · 어필리에이트 및 그 외 = 총 매출 − 샵 라이브 커머스 · 채널 비중 = 채널별 매출 ÷ 총 매출"}
+        출처: {d.region.label} 시트 GMV | Daily (끝난 달 = 월 누적 행, 진행 중인 달 = &apos;마감 예상&apos; 행) · ROAS total = 총 매출 ÷ {d.region.liveFrom ? "Total ads spend (라이브 광고비 포함)" : "(GMV ads + Creative Boost)"}{d.region.liveFrom && " · 샵 라이브 커머스 = Sales by channel '1. Shop live' 열 (26년 11월부터) · 어필리에이트 및 그 외 = 총 매출 − 샵 라이브 커머스 · 채널 비중 = 채널별 매출 ÷ 총 매출"}{cur.aovManual && ` · ${cur.month}월 객단가 마감예상 = 직접 입력한 값`}
       </div>
 
       <ProductCompare data={d.products} gmax={d.gmax} cur={cur} prev={prev} label={colLabel} />

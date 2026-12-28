@@ -33,6 +33,7 @@ export interface MonthSummary {
   revenue: number;    // 총 매출(KRW)
   orders: number;     // 주문수
   aov: number;        // 객단가(KRW)
+  aovManual?: boolean; // 객단가가 직접 입력한 마감예상 값인지 (region.ts aovForecast)
   gmvAds: number;     // GMV ads
   boost: number;      // Creative Boost
   roasTotal: number | null; // 총 매출 ÷ 전체 광고비 (라이브 광고비 열이 있으면 Total ads spend, 없으면 GMV ads + Creative Boost)
@@ -47,7 +48,7 @@ function num(v: string | undefined): number | null {
   return isNaN(n) ? null : n;
 }
 
-export function parseMonthSummaries(rows: string[][], liveFrom?: string): MonthSummary[] {
+export function parseMonthSummaries(rows: string[][], liveFrom?: string, aovForecast?: Record<string, number>): MonthSummary[] {
   // 열 위치: 헤더 이름으로 찾고, 없으면 미국 시트 기본 위치 사용
   //  제목 앞 번호("1. ", "2. ")는 떼고 비교
   const norm = (v: string | undefined) => (v || "").replace(/\s+/g, "").toLowerCase().replace(/^\d+[.)]/, "");
@@ -99,6 +100,7 @@ export function parseMonthSummaries(rows: string[][], liveFrom?: string): MonthS
     //  (시트의 마감 예상 수식이 오늘 날짜 기준이라, 달이 끝난 뒤엔 실제와 달라질 수 있음)
     const hasForecast = isOngoing(ym) && [0, 1, 2].some(k => (next[k] || "").replace(/\s/g, "") === "마감예상");
     const s = (hasForecast && toSummary(ym, next)) || toSummary(ym, rows[i]);
+    if (s && isOngoing(ym) && aovForecast?.[s.key]) { s.aov = aovForecast[s.key]; s.aovManual = true; }
     if (s && !out.some(o => o.key === s.key)) out.push(s);
   }
   return out.sort((a, b) => a.key.localeCompare(b.key));
@@ -108,7 +110,7 @@ const summaryCache: Record<string, Promise<MonthSummary[]>> = {};
 export function fetchMonthSummaries(region: ReportRegion = REGIONS[0]): Promise<MonthSummary[]> {
   if (!summaryCache[region.key]) {
     summaryCache[region.key] = fetchCsv(region.sheetId, region.dailyGid, `${region.label} 주요지표`)
-      .then(rows => parseMonthSummaries(rows, region.liveFrom))
+      .then(rows => parseMonthSummaries(rows, region.liveFrom, region.aovForecast))
       .catch(e => { delete summaryCache[region.key]; throw e; });
   }
   return summaryCache[region.key];
