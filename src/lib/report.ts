@@ -3,8 +3,9 @@
 // 시트 구조: 달마다 일별 행 앞에 두 줄
 //   B열 "26년9월"  → 그 달 누적 실적
 //   B열 "마감 예상" → 그 달 마감(예상) 값  ← 월례회의 비교에 사용 (지난달은 곧 마감 값)
-// 열(26.11 기준): G=orders, J=총 매출(KRW), N=GMV ads, O=Creative Boost, AA=객단가(KRW)
-//  'Sales by channel': R=1. Shop live(샵 라이브 커머스), T=2. The rest(어필리에이트 및 그 외)
+// 열은 위치가 아니라 제목으로 찾음 (시트에 열이 추가되거나 '2. GMV ads'처럼 번호가 붙어도 동작)
+//  미국 26.12 기준: G=orders, J=총 매출(KRW), L=Total ads spend, M=1. Shop live Gmax, N=2. GMV ads, O=2. Creative Boost, AA=객단가(KRW)
+//  윗줄 묶음 제목 'Sales by channel' 아래 '1. Shop live'(U열) = 샵 라이브 커머스 매출 ('ROAS by channel' 아래에도 같은 제목이 있음)
 
 import { parseCSVFull } from "./gmax";
 import { usToday } from "./kpi";
@@ -34,9 +35,9 @@ export interface MonthSummary {
   aov: number;        // 객단가(KRW)
   gmvAds: number;     // GMV ads
   boost: number;      // Creative Boost
-  roasTotal: number | null; // 총 매출 ÷ (GMV ads + Creative Boost)
-  live: number | null;      // 1) 샵 라이브 커머스 매출(KRW) — R열 '1. Shop live'. 집계 시작 전 달은 null
-  affiliate: number | null; // 2) 어필리에이트 및 그 외 — T열 '2. The rest'
+  roasTotal: number | null; // 총 매출 ÷ 전체 광고비 (라이브 광고비 열이 있으면 Total ads spend, 없으면 GMV ads + Creative Boost)
+  live: number | null;      // 1) 샵 라이브 커머스 매출(KRW) — Sales by channel '1. Shop live'. 집계 시작 전 달은 null
+  affiliate: number | null; // 2) 어필리에이트 및 그 외 = 총 매출 − 샵 라이브 커머스
 }
 
 function num(v: string | undefined): number | null {
@@ -48,7 +49,8 @@ function num(v: string | undefined): number | null {
 
 export function parseMonthSummaries(rows: string[][], liveFrom?: string): MonthSummary[] {
   // 열 위치: 헤더 이름으로 찾고, 없으면 미국 시트 기본 위치 사용
-  const norm = (v: string | undefined) => (v || "").replace(/\s+/g, "").toLowerCase();
+  //  제목 앞 번호("1. ", "2. ")는 떼고 비교
+  const norm = (v: string | undefined) => (v || "").replace(/\s+/g, "").toLowerCase().replace(/^\d+[.)]/, "");
   // 헤더 행 = orders와 GMV ads가 함께 있는 행 (영국 시트는 매출 열 제목이 비어 있음)
   const header = rows.slice(0, 15).find(r => r.some(c => norm(c) === "orders") && r.some(c => norm(c) === "gmvads")) || [];
   const col = (names: string[], fallback: number) => {
@@ -57,26 +59,32 @@ export function parseMonthSummaries(rows: string[][], liveFrom?: string): MonthS
   };
   const C_ORD = col(["orders"], 6);
   const C_REV = col(["총매출(krw)"], 9);
-  const C_GMVADS = col(["gmvads"], 12);
-  const C_BOOST = col(["creativeboost"], 13);
-  const C_AOV = col(["객단가(krw)"], 19);
-  // 'Sales by channel' 아래 첫 '1. Shop live'(R열) · '2. The rest'(T열). ('1. Shop live'는 ROAS by channel 쪽에도 있어서 첫 번째 것)
-  const C_LIVE = col(["1.shoplive"], 17);
-  const C_REST = col(["2.therest"], 19);
+  // 아래 열은 제목을 못 찾으면 -1 → 엉뚱한 열을 읽지 않고 '-' 또는 계산값으로 표시
+  const C_GMVADS = col(["gmvads"], -1);
+  const C_BOOST = col(["creativeboost"], -1);
+  const C_AOV = col(["객단가(krw)"], -1);
+  // 라이브 광고비가 따로 나뉜 시트(미국 26.11~)는 전체 광고비 열로 ROAS 계산
+  const C_ADTOTAL = col(["shoplivegmax"], -1) >= 0 ? col(["totaladsspend"], -1) : -1;
+  // 'Sales by channel' 묶음 안의 '1. Shop live'
+  const hi = rows.indexOf(header);
+  const group = rows.slice(Math.max(0, hi - 3), Math.max(0, hi)).find(r => r.some(c => norm(c) === "salesbychannel")) || [];
+  const salesFrom = group.findIndex(c => norm(c) === "salesbychannel");
+  const C_LIVE = salesFrom < 0 ? -1 : header.findIndex((c, i) => i >= salesFrom && norm(c) === "shoplive");
 
   const out: MonthSummary[] = [];
   const toSummary = (ym: { year: number; month: number }, r: string[]): MonthSummary | null => {
     const revenue = num(r[C_REV]), orders = num(r[C_ORD]);
     if (revenue === null || orders === null || revenue <= 0) return null; // 아직 데이터 없는 달
     const gmvAds = num(r[C_GMVADS]) ?? 0, boost = num(r[C_BOOST]) ?? 0;
+    const adCost = num(r[C_ADTOTAL]) ?? gmvAds + boost;
     const aov = num(r[C_AOV]) ?? (orders > 0 ? revenue / orders : 0);
     const key = `${ym.year}-${String(ym.month).padStart(2, "0")}`;
     const live = liveFrom && key >= liveFrom ? num(r[C_LIVE]) : null;
     return {
       key, year: ym.year, month: ym.month,
       revenue, orders, aov, gmvAds, boost,
-      roasTotal: gmvAds + boost > 0 ? revenue / (gmvAds + boost) : null,
-      live, affiliate: live !== null ? (num(r[C_REST]) ?? revenue - live) : null,
+      roasTotal: adCost > 0 ? revenue / adCost : null,
+      live, affiliate: live !== null ? revenue - live : null,
     };
   };
 
